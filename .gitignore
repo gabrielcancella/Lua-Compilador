@@ -1,0 +1,6 @@
+Debug/
+Release/
+build/
+.idea/
+*.o
+*.exe
