@@ -3,8 +3,8 @@
 
 #include "lexer.h"
 
-void simbolos_adicionar(Token tk);
-void simbolos_imprimir(void);
-void simbolos_liberar(void);
+void simbolos_adicionar(Token tk); /* guarda um token na tabela */
+void simbolos_imprimir(void); /* mostra a tabela */
+void simbolos_liberar(void); /* libera a memoria */
 
 #endif

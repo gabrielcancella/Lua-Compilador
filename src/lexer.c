@@ -5,10 +5,10 @@
 #include "erros.h"
 #include "simbolos.h"
 
-static const char *atual;
-static int linha;
+static const char *atual; /* posicao atual no texto fonte */
+static int linha; /* linha atual */
 
-static const struct {
+static const struct { /* palavra e seu token */
 	const char *palavra;
 	TipoToken tipo;
 } reservadas[] = {
@@ -36,26 +36,26 @@ static const struct {
 	{ "while",    TK_WHILE    },
 };
 
-#define QTD_RESERVADAS (sizeof(reservadas) / sizeof(reservadas[0]))
+#define QTD_RESERVADAS (sizeof(reservadas) / sizeof(reservadas[0])) /* quantidade de itens do vetor */
 
-void lexer_iniciar(const char *fonte) {
+void lexer_iniciar(const char *fonte) { /* prepara a leitura do texto */
 	atual = fonte;
-	linha = 1;
+	linha = 1; /* linhas comecam em 1 */
 }
 
-static Token criar_token(TipoToken tipo, const char *inicio, size_t tamanho, int linha_token) {
+static Token criar_token(TipoToken tipo, const char *inicio, size_t tamanho, int linha_token) { /* monta um token */
 	Token tk;
 	tk.tipo = tipo;
 	tk.linha = linha_token;
 
-	if (tamanho > TAM_LEXEMA - 1) {
-		tamanho = TAM_LEXEMA - 1;
+	if (tamanho > TAM_LEXEMA - 1) { /* corta lexema grande demais */
+		tamanho = TAM_LEXEMA - 1; /* deixa espaco para o fim da string */
 	}
-	memcpy(tk.lexema, inicio, tamanho);
-	tk.lexema[tamanho] = '\0';
+	memcpy(tk.lexema, inicio, tamanho); /* copia o texto do token */
+	tk.lexema[tamanho] = '\0'; /* marca o fim da string */
 
 	for (size_t i = 0; i < tamanho; i++) {
-		if (tk.lexema[i] == '\n' || tk.lexema[i] == '\r') {
+		if (tk.lexema[i] == '\n' || tk.lexema[i] == '\r') { /* troca quebra de linha por espaco */
 			tk.lexema[i] = ' ';
 		}
 	}
@@ -63,154 +63,154 @@ static Token criar_token(TipoToken tipo, const char *inicio, size_t tamanho, int
 	return tk;
 }
 
-static int nivel_colchete_longo(void) {
-	const char *p = atual + 1;
-	while (*p == '=') {
+static int nivel_colchete_longo(void) { /* nivel de [[ ou [=[ (-1 se nao for) */
+	const char *p = atual + 1; /* olha depois do [ sem avancar */
+	while (*p == '=') { /* conta os '=' de [==[ */
 		p++;
 	}
-	return *p == '[' ? (int) (p - atual - 1) : -1;
+	return *p == '[' ? (int) (p - atual - 1) : -1; /* nivel = qtd de =; -1 se nao for [[ */
 }
 
-static int pular_colchete_longo(int nivel) {
-	atual += nivel + 2;
+static int pular_colchete_longo(int nivel) { /* avanca ate o ]] correspondente */
+	atual += nivel + 2; /* pula os dois '[' e os '=' */
 
 	while (*atual != '\0') {
-		if (*atual == ']') {
+		if (*atual == ']') { /* pode ser o fechamento */
 			const char *p = atual + 1;
-			int iguais = 0;
+			int iguais = 0; /* conta os = do fechamento */
 			while (*p == '=') {
 				p++;
 				iguais++;
 			}
-			if (*p == ']' && iguais == nivel) {
-				atual = p + 1;
-				return 1;
+			if (*p == ']' && iguais == nivel) { /* fecha so com a mesma qtd de = */
+				atual = p + 1; /* passa do ultimo ] */
+				return 1; /* fechou certo */
 			}
-			atual = p;
+			atual = p; /* nao fechou: continua do proximo caractere */
 			continue;
 		}
-		if (*atual == '\n') {
+		if (*atual == '\n') { /* conta linhas dentro do texto */
 			linha++;
 		}
 		atual++;
 	}
-	return 0;
+	return 0; /* acabou o arquivo sem fechar */
 }
 
 static void pular_comentario(void) {
-	int linha_inicio = linha;
-	atual += 2;
+	int linha_inicio = linha; /* linha para avisar em caso de erro */
+	atual += 2; /* pula o -- */
 
 	if (*atual == '[') {
-		int nivel = nivel_colchete_longo();
-		if (nivel >= 0) {
-			if (!pular_colchete_longo(nivel)) {
+		int nivel = nivel_colchete_longo(); /* ve se e comentario longo */
+		if (nivel >= 0) { /* comentario longo --[[ ]] */
+			if (!pular_colchete_longo(nivel)) { /* nao achou o fechamento */
 				erro_registrar("LEXICO", linha_inicio, "--[[", "comentario nao fechado");
 			}
 			return;
 		}
 	}
-	while (*atual != '\n' && *atual != '\0') {
+	while (*atual != '\n' && *atual != '\0') { /* comentario comum: vai ate o fim da linha */
 		atual++;
 	}
 }
 
-static void pular_espacos_e_comentarios(void) {
+static void pular_espacos_e_comentarios(void) { /* ignora o que nao e token */
 	for (;;) {
 		char c = *atual;
 
-		if (c == '\n') {
+		if (c == '\n') { /* nova linha */
 			linha++;
 			atual++;
 		} else if (c == ' ' || c == '\t' || c == '\r') {
 			atual++;
-		} else if (c == '-' && atual[1] == '-') {
+		} else if (c == '-' && atual[1] == '-') { /* achou -- */
 			pular_comentario();
 		} else {
-			return;
+			return; /* achou o inicio de um token */
 		}
 	}
 }
 
-static int inicio_de_nome(char c) {
-	return isalpha((unsigned char) c) || c == '_';
+static int inicio_de_nome(char c) { /* letra ou _ */
+	return isalpha((unsigned char) c) || c == '_'; /* cast evita erro com char negativo */
 }
 
-static int parte_de_nome(char c) {
+static int parte_de_nome(char c) { /* letra, numero ou _ */
 	return isalnum((unsigned char) c) || c == '_';
 }
 
-static Token ler_nome(void) {
+static Token ler_nome(void) { /* le nome ou palavra reservada */
 	const char *inicio = atual;
-	while (parte_de_nome(*atual)) {
+	while (parte_de_nome(*atual)) { /* anda ate o fim do nome */
 		atual++;
 	}
-	size_t tamanho = (size_t) (atual - inicio);
+	size_t tamanho = (size_t) (atual - inicio); /* diferenca dos ponteiros = tamanho */
 
 	for (size_t i = 0; i < QTD_RESERVADAS; i++) {
-		if (strlen(reservadas[i].palavra) == tamanho
-				&& strncmp(reservadas[i].palavra, inicio, tamanho) == 0) {
-			return criar_token(reservadas[i].tipo, inicio, tamanho, linha);
+		if (strlen(reservadas[i].palavra) == tamanho /* mesmo tamanho evita casar so o prefixo */
+				&& strncmp(reservadas[i].palavra, inicio, tamanho) == 0) { /* 0 = textos iguais */
+			return criar_token(reservadas[i].tipo, inicio, tamanho, linha); /* e palavra reservada */
 		}
 	}
-	return criar_token(TK_ID, inicio, tamanho, linha);
+	return criar_token(TK_ID, inicio, tamanho, linha); /* nao e reservada: e um nome */
 }
 
-static int eh_digito(char c, int hexa) {
-	return hexa ? isxdigit((unsigned char) c) : isdigit((unsigned char) c);
+static int eh_digito(char c, int hexa) { /* digito decimal ou hexa */
+	return hexa ? isxdigit((unsigned char) c) : isdigit((unsigned char) c); /* hexa aceita tambem de a ate f */
 }
 
-static int numero_valido(const char *p, const char *fim) {
-	int hexa = p[0] == '0' && (p[1] == 'x' || p[1] == 'X');
-	int digitos = 0;
+static int numero_valido(const char *p, const char *fim) { /* confere o formato do numero */
+	int hexa = p[0] == '0' && (p[1] == 'x' || p[1] == 'X'); /* comeca com 0x */
+	int digitos = 0; /* conta os digitos lidos */
 
 	if (hexa) {
-		p += 2;
+		p += 2; /* pula o 0x */
 	}
-	while (p < fim && eh_digito(*p, hexa)) {
+	while (p < fim && eh_digito(*p, hexa)) { /* parte inteira */
 		p++;
 		digitos++;
 	}
-	if (p < fim && *p == '.') {
+	if (p < fim && *p == '.') { /* parte decimal */
 		p++;
 		while (p < fim && eh_digito(*p, hexa)) {
 			p++;
 			digitos++;
 		}
 	}
-	if (digitos == 0) {
+	if (digitos == 0) { /* precisa de ao menos um digito */
 		return 0;
 	}
 
-	if (p < fim && tolower((unsigned char) *p) == (hexa ? 'p' : 'e')) {
+	if (p < fim && tolower((unsigned char) *p) == (hexa ? 'p' : 'e')) { /* expoente: p no hexa, e no decimal */
 		p++;
-		if (p < fim && (*p == '+' || *p == '-')) {
+		if (p < fim && (*p == '+' || *p == '-')) { /* sinal do expoente */
 			p++;
 		}
-		if (p == fim || !isdigit((unsigned char) *p)) {
+		if (p == fim || !isdigit((unsigned char) *p)) { /* expoente sem digito e invalido */
 			return 0;
 		}
-		while (p < fim && isdigit((unsigned char) *p)) {
+		while (p < fim && isdigit((unsigned char) *p)) { /* digitos do expoente */
 			p++;
 		}
 	}
-	return p == fim;
+	return p == fim; /* valido se leu tudo */
 }
 
-static Token ler_numero(void) {
+static Token ler_numero(void) { /* le um numero */
 	const char *inicio = atual;
-	int hexa = atual[0] == '0' && (atual[1] == 'x' || atual[1] == 'X');
+	int hexa = atual[0] == '0' && (atual[1] == 'x' || atual[1] == 'X'); /* comeca com 0x */
 
-	while (parte_de_nome(*atual) || *atual == '.') {
-		int expoente = tolower((unsigned char) *atual) == (hexa ? 'p' : 'e');
+	while (parte_de_nome(*atual) || *atual == '.') { /* le tudo que esta grudado, ex: 3abc */
+		int expoente = tolower((unsigned char) *atual) == (hexa ? 'p' : 'e'); /* e a letra do expoente? */
 		atual++;
-		if (expoente && (*atual == '+' || *atual == '-')) {
+		if (expoente && (*atual == '+' || *atual == '-')) { /* sinal do expoente, ex: 1e-5 */
 			atual++;
 		}
 	}
 
 	size_t tamanho = (size_t) (atual - inicio);
-	if (!numero_valido(inicio, atual)) {
+	if (!numero_valido(inicio, atual)) { /* formato errado */
 		Token tk = criar_token(TK_ERRO, inicio, tamanho, linha);
 		erro_registrar("LEXICO", tk.linha, tk.lexema, "numero malformado");
 		return tk;
@@ -218,39 +218,39 @@ static Token ler_numero(void) {
 	return criar_token(TK_NUMERO, inicio, tamanho, linha);
 }
 
-static Token ler_string(void) {
+static Token ler_string(void) { /* le string entre aspas */
 	const char *inicio = atual;
-	int linha_inicio = linha;
-	char aspa = *atual;
-	atual++;
+	int linha_inicio = linha; /* linha onde a string comeca */
+	char aspa = *atual; /* guarda qual aspa abriu */
+	atual++; /* pula a aspa inicial */
 
-	while (*atual != aspa) {
-		if (*atual == '\n' || *atual == '\0') {
+	while (*atual != aspa) { /* anda ate a aspa que fecha */
+		if (*atual == '\n' || *atual == '\0') { /* acabou a linha sem fechar */
 			Token tk = criar_token(TK_ERRO, inicio, (size_t) (atual - inicio), linha_inicio);
 			erro_registrar("LEXICO", tk.linha, tk.lexema, "string nao fechada");
 			return tk;
 		}
-		if (*atual == '\\' && atual[1] != '\0') {
+		if (*atual == '\\' && atual[1] != '\0') { /* escape: pula o caractere seguinte */
 			atual++;
-			if (*atual == '\r' && atual[1] == '\n') {
+			if (*atual == '\r' && atual[1] == '\n') { /* quebra de linha do Windows */
 				atual++;
 			}
 			if (*atual == '\n') {
-				linha++;
+				linha++; /* string continua na outra linha */
 			}
 		}
 		atual++;
 	}
-	atual++;
+	atual++; /* pula a aspa final */
 
 	return criar_token(TK_STRING, inicio, (size_t) (atual - inicio), linha_inicio);
 }
 
-static Token ler_string_longa(int nivel) {
+static Token ler_string_longa(int nivel) { /* le string entre [[ ]] */
 	const char *inicio = atual;
 	int linha_inicio = linha;
 
-	if (!pular_colchete_longo(nivel)) {
+	if (!pular_colchete_longo(nivel)) { /* nao achou o fechamento */
 		Token tk = criar_token(TK_ERRO, inicio, (size_t) nivel + 2, linha_inicio);
 		erro_registrar("LEXICO", tk.linha, tk.lexema, "string nao fechada");
 		return tk;
@@ -258,30 +258,30 @@ static Token ler_string_longa(int nivel) {
 	return criar_token(TK_STRING, inicio, (size_t) (atual - inicio), linha_inicio);
 }
 
-static Token ler_simbolo(TipoToken tipo, size_t tamanho) {
+static Token ler_simbolo(TipoToken tipo, size_t tamanho) { /* cria o token e avanca */
 	Token tk = criar_token(tipo, atual, tamanho, linha);
 	atual += tamanho;
 	return tk;
 }
 
-static Token ler_token(void) {
+static Token ler_token(void) { /* descobre qual e o proximo token */
 	pular_espacos_e_comentarios();
 
 	char c = *atual;
 
-	if (c == '\0') {
+	if (c == '\0') { /* fim do arquivo */
 		return criar_token(TK_EOF, "", 0, linha);
 	}
-	if (inicio_de_nome(c)) {
+	if (inicio_de_nome(c)) { /* letra: nome ou reservada */
 		return ler_nome();
 	}
-	if (isdigit((unsigned char) c) || (c == '.' && isdigit((unsigned char) atual[1]))) {
+	if (isdigit((unsigned char) c) || (c == '.' && isdigit((unsigned char) atual[1]))) { /* aceita tambem .5 */
 		return ler_numero();
 	}
-	if (c == '"' || c == '\'') {
+	if (c == '"' || c == '\'') { /* aspas: string */
 		return ler_string();
 	}
-	char prox = atual[1];
+	char prox = atual[1]; /* espia o proximo caractere */
 
 	switch (c) {
 	case '+': return ler_simbolo(TK_MAIS, 1);
@@ -299,49 +299,49 @@ static Token ler_token(void) {
 	case ':': return ler_simbolo(TK_DOIS_PONTOS, 1);
 	case '#': return ler_simbolo(TK_TAMANHO, 1);
 	case '[': {
-		int nivel = nivel_colchete_longo();
-		return nivel >= 0 ? ler_string_longa(nivel) : ler_simbolo(TK_ABRE_COL, 1);
+		int nivel = nivel_colchete_longo(); /* ve se e [[ ou so [ */
+		return nivel >= 0 ? ler_string_longa(nivel) : ler_simbolo(TK_ABRE_COL, 1); /* [[ e string longa; [ e simbolo */
 	}
 	case '/':
-		return prox == '/' ? ler_simbolo(TK_DIV_INT, 2) : ler_simbolo(TK_DIV, 1);
+		return prox == '/' ? ler_simbolo(TK_DIV_INT, 2) : ler_simbolo(TK_DIV, 1); /* // ou / */
 	case '=':
-		return prox == '=' ? ler_simbolo(TK_IGUAL, 2) : ler_simbolo(TK_ATRIB, 1);
+		return prox == '=' ? ler_simbolo(TK_IGUAL, 2) : ler_simbolo(TK_ATRIB, 1); /* == ou = */
 	case '<':
-		return prox == '=' ? ler_simbolo(TK_MENOR_IGUAL, 2) : ler_simbolo(TK_MENOR, 1);
+		return prox == '=' ? ler_simbolo(TK_MENOR_IGUAL, 2) : ler_simbolo(TK_MENOR, 1); /* <= ou < */
 	case '>':
-		return prox == '=' ? ler_simbolo(TK_MAIOR_IGUAL, 2) : ler_simbolo(TK_MAIOR, 1);
+		return prox == '=' ? ler_simbolo(TK_MAIOR_IGUAL, 2) : ler_simbolo(TK_MAIOR, 1); /* >= ou > */
 	case '~':
-		if (prox == '=') {
+		if (prox == '=') { /* ~ so vale como ~= */
 			return ler_simbolo(TK_DIFERENTE, 2);
 		}
 		break;
 	case '.':
 		if (prox == '.') {
-			return atual[2] == '.' ? ler_simbolo(TK_RETICENCIAS, 3) : ler_simbolo(TK_CONCAT, 2);
+			return atual[2] == '.' ? ler_simbolo(TK_RETICENCIAS, 3) : ler_simbolo(TK_CONCAT, 2); /* ... ou .. */
 		}
 		return ler_simbolo(TK_PONTO, 1);
 	}
 
-	atual++;
-	Token tk = criar_token(TK_ERRO, atual - 1, 1, linha);
+	atual++; /* pula o invalido para nao travar */
+	Token tk = criar_token(TK_ERRO, atual - 1, 1, linha); /* caractere desconhecido */
 	erro_registrar("LEXICO", tk.linha, tk.lexema, "caractere invalido");
 	return tk;
 }
 
-Token lexer_proximo(void) {
+Token lexer_proximo(void) { /* entrega o proximo token */
 	Token tk = ler_token();
-	if (tk.tipo != TK_ERRO && tk.tipo != TK_EOF) {
-		simbolos_adicionar(tk);
+	if (tk.tipo != TK_ERRO && tk.tipo != TK_EOF) { /* so token valido vai para a tabela */
+		simbolos_adicionar(tk); /* guarda na tabela de simbolos */
 	}
 	return tk;
 }
 
-int lexer_vem_atribuicao(void) {
-	pular_espacos_e_comentarios();
-	return *atual == '=' && atual[1] != '=';
+int lexer_vem_atribuicao(void) { /* ve se o proximo e = sem consumir */
+	pular_espacos_e_comentarios(); /* vai ate o proximo token */
+	return *atual == '=' && atual[1] != '='; /* espia se vem = (e nao ==) */
 }
 
-const char *token_nome(TipoToken tipo) {
+const char *token_nome(TipoToken tipo) { /* nome do token para imprimir */
 	switch (tipo) {
 	case TK_AND:           return "TK_AND";
 	case TK_BREAK:         return "TK_BREAK";

@@ -1,7 +1,7 @@
 #ifndef LEXER_H
 #define LEXER_H
 
-#define TAM_LEXEMA 64
+#define TAM_LEXEMA 64 /* tamanho maximo do texto de um token */
 
 typedef enum {
 	TK_AND,
@@ -27,22 +27,22 @@ typedef enum {
 	TK_UNTIL,
 	TK_WHILE,
 
-	TK_ID,
+	TK_ID, /* nome de variavel ou funcao */
 	TK_NUMERO,
 	TK_STRING,
 
-	TK_ATRIB,
+	TK_ATRIB, /* = */
 	TK_MAIS,
 	TK_MENOS,
 	TK_MULT,
 	TK_DIV,
-	TK_DIV_INT,
-	TK_MOD,
-	TK_POT,
-	TK_TAMANHO,
-	TK_CONCAT,
-	TK_IGUAL,
-	TK_DIFERENTE,
+	TK_DIV_INT, /* divisao inteira */
+	TK_MOD, /* % */
+	TK_POT, /* ^ */
+	TK_TAMANHO, /* # */
+	TK_CONCAT, /* .. */
+	TK_IGUAL, /* == */
+	TK_DIFERENTE, /* ~= */
 	TK_MENOR,
 	TK_MAIOR,
 	TK_MENOR_IGUAL,
@@ -58,21 +58,21 @@ typedef enum {
 	TK_PONTO_VIRGULA,
 	TK_DOIS_PONTOS,
 	TK_PONTO,
-	TK_RETICENCIAS,
+	TK_RETICENCIAS, /* ... */
 
-	TK_EOF,
-	TK_ERRO
+	TK_EOF, /* fim do arquivo */
+	TK_ERRO /* token invalido */
 } TipoToken;
 
 typedef struct {
-	TipoToken tipo;
-	char lexema[TAM_LEXEMA];
-	int linha;
+	TipoToken tipo; /* categoria do token */
+	char lexema[TAM_LEXEMA]; /* texto do token */
+	int linha; /* linha onde aparece */
 } Token;
 
-void lexer_iniciar(const char *fonte);
-Token lexer_proximo(void);
-int lexer_vem_atribuicao(void);
-const char *token_nome(TipoToken tipo);
+void lexer_iniciar(const char *fonte); /* prepara a leitura do texto */
+Token lexer_proximo(void); /* devolve o proximo token */
+int lexer_vem_atribuicao(void); /* ve se o proximo e um = sem consumir */
+const char *token_nome(TipoToken tipo); /* nome do token para imprimir */
 
 #endif
